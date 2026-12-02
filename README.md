@@ -91,7 +91,7 @@ npm run dev
 npm run bot
 ```
 
-Для QR-сканера Telegram Mini App укажите публичный HTTPS URL страницы `/qr` вашего API или отдельно размещённого статического `qr.html`:
+Для QR-сканера Telegram Mini App укажите публичный HTTPS URL страницы `/qr` вашего API. В принятой production-схеме её отдаёт API на VM Cloud.ru; отдельный S3-бакет для статики не требуется:
 
 ```bash
 WEB_APP_URL=https://<your-host>/qr npm run bot
@@ -208,7 +208,9 @@ npm audit --omit=dev
 
 ## Production deployment
 
-Деплой этого проекта в Yandex Cloud выведен из эксплуатации. GitHub Actions для деплоя и скрипт создания VM удалены; push тега больше не запускает деплой. См. [статус прежней инфраструктуры](docs/deployment-yandex-cloud.md). Локальный запуск через Docker Compose сохранён.
+Принята новая бюджетная схема: одна VM Evolution Compute в Cloud.ru с приложением и PostgreSQL под Docker Compose, приватный GHCR, деплой через GitHub Actions по SSH, физические копии БД и WAL в **Cloud.ru S3 Standard с Multi-AZ**. Логи и мониторинг также размещаются в Cloud.ru. GHCR и GitHub Actions остаются сервисами CI/CD. Реализация production Compose и workflow предстоит. Архитектура, секреты, резервирование, восстановление и смета описаны в [схеме production на одной VM](docs/production-deployment-ru.md).
+
+Прежний деплой в Yandex Cloud выведен из эксплуатации 7 ноября 2026 года. Старые workflow и скрипт создания VM удалены; push тега пока не запускает деплой. См. [архив прежней инфраструктуры](docs/deployment-yandex-cloud.md). Локальный запуск через Docker Compose сохранён.
 
 ## Добавление оператора
 

@@ -52,3 +52,16 @@ Application use cases should work with `customer.id`. Telegram-specific data sho
 For accounts with a linked card, personal bot actions use that card by default: balance, history, my card, unlink, transfer, and link status. Operator cash-register actions, such as debit and credit, still require an explicit QR scan or public code. Public balance lookup remains bearer-style, but history for an owned card is restricted to the owner or an operator.
 
 The detailed accepted design is documented in `docs/superpowers/specs/2026-06-25-card-ownership-transfer-design.md`.
+
+## Production deployment
+
+The accepted budget deployment uses one Cloud.ru Evolution Compute VM running the application and PostgreSQL
+under Docker Compose, a private GHCR image, and GitHub Actions deploying over SSH.
+Physical PostgreSQL backups and WAL are stored in **Cloud.ru S3 Standard with
+Multi-AZ**. Logs and monitoring also use Cloud.ru. GHCR and GitHub Actions remain
+the CI/CD services. The new production deployment has not been implemented yet.
+
+The former Yandex Cloud deployment was retired on November 7, 2026. A replacement
+preprod environment is outside the initial production scope. The accepted
+deployment, secret storage, recovery procedure, and cost assumptions are described
+in [Production on one VM](production-deployment-ru.md) in Russian.

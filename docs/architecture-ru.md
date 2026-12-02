@@ -49,6 +49,6 @@ Application use cases должны работать с `customer.id`. Telegram-�
 
 Test - локальное окружение: Docker Compose поднимает PostgreSQL в контейнере, приложение берет секреты из `.env.test`, Telegram работает через отдельный test bot token, Lockbox и Yandex Cloud runtime ресурсы не используются. Для локальной изоляции test использует `DB_NAME=ion_gift_card_test` и `DB_SCHEMA=test`.
 
-Preprod - отдельное окружение в Yandex Cloud. Production и preprod используют один PostgreSQL cluster, но разные databases: production `ion_gift_card`, preprod `ion_gift_card_preprod`. Это снижает риск ошибки `search_path` между production и preprod, сохраняя общий cluster. Если отдельная database внутри cluster начнет тарифицироваться отдельно, fallback - общая database и отдельная schema `preprod`.
+Прежние production и preprod в Yandex Cloud выведены из эксплуатации; историческая схема с общим PostgreSQL cluster больше не описывает действующие окружения. Новая согласованная схема production — одна VM Evolution Compute в Cloud.ru, Docker Compose, PostgreSQL, приватный GHCR и GitHub Actions; физические копии и WAL хранятся в Cloud.ru S3 Standard с Multi-AZ. Логи и мониторинг также размещаются в Cloud.ru. Инфраструктура ещё не развёрнута. Новый preprod проектируется отдельно. См. [схему production и восстановления](production-deployment-ru.md).
 
 Feature toggles применяются на границах адаптеров и application use case-ов. Telegram rollout не хранит raw Telegram id в allowlist: для таргетинга используется HMAC lookup.
