@@ -1,0 +1,91 @@
+name: ion-gift-card
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
+x-app: &app
+  image: ${APP_IMAGE:?Set APP_IMAGE to a GHCR digest}
+  init: true
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp:size=16m,mode=1777]
+  user: node
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging: *logging
+  mem_limit: 256m
+  environment: &db-env
+    APP_ENV: production
+    DB_HOST: postgres
+    DB_PORT: '5432'
+    DB_NAME: ion_gift_card
+    DB_USER: postgres
+    DB_SCHEMA: public
+    DB_SSL: 'false'
+    DB_POOL_MIN: '0'
+    DB_POOL_MAX: '2'
+    NODE_OPTIONS: --max-old-space-size=160
+  depends_on:
+    postgres: {condition: service_healthy}
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:?Set POSTGRES_IMAGE to a GHCR digest}
+    restart: unless-stopped
+    shm_size: 128m
+    mem_limit: 768m
+    logging: *logging
+    env_file: ['${CONFIG_DIR:-/etc/ion-gift-card}/postgres.env']
+    volumes:
+      - /var/lib/ion-gift-card/postgres:/var/lib/postgresql/data
+      - /etc/pgbackrest:/etc/pgbackrest:ro
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - max_connections=30
+      - -c
+      - work_mem=4MB
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=300s
+      - -c
+      - archive_command=pgbackrest --stanza=ion archive-push %p
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U postgres -d ion_gift_card']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  api:
+    <<: *app
+    env_file: ['${CONFIG_DIR:-/etc/ion-gift-card}/api.env']
+    ports: ['127.0.0.1:3000:3000']
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+  bot:
+    <<: *app
+    command: [node, --experimental-strip-types, src/bot/long-polling.ts]
+    env_file: ['${CONFIG_DIR:-/etc/ion-gift-card}/bot.env']
+    environment:
+      <<: *db-env
+      TELEGRAM_MODE: polling
+    stop_grace_period: 60s
+    healthcheck:
+      test: [CMD, node, -e, "const fs=require('fs');try{process.exit(Date.now()-Number(fs.readFileSync('/tmp/ion-bot-ready','utf8'))<180000?0:1)}catch{process.exit(1)}"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+  migrate:
+    <<: *app
+    restart: 'no'
+    profiles: [tools]
+    command: [node, --experimental-strip-types, src/db/migrations/run.ts]
+    env_file: ['${CONFIG_DIR:-/etc/ion-gift-card}/api.env']

@@ -2,3 +2,14 @@ node_modules
 .env
 .env.test
 .worktrees/
+.env*
+!.env.example
+!.env.test.example
+token
+secrets/
+*.dump
+*.backup
+*.env
+*.key
+*_ed25519
+pgbackrest.conf

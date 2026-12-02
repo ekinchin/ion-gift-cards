@@ -1,0 +1,3 @@
+# Install as /etc/cron.d/ion-gift-card; UTC host time.
+15 2 * * 0 root /opt/ion-gift-card/current/deploy/backup.sh full 2>&1 | logger -t ion-backup
+15 2 * * 1-6 root /opt/ion-gift-card/current/deploy/backup.sh incr 2>&1 | logger -t ion-backup

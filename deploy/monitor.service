@@ -1,0 +1,9 @@
+[Unit]
+Description=Ion Gift Card health, WAL and backup checks
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ion-gift-card/current/deploy/monitor.sh
+TimeoutStartSec=90
+SyslogIdentifier=ion-monitor

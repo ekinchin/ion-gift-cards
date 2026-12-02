@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Root-owned entrypoint installed at /opt/ion-gift-card/install-release.
+set -euo pipefail
+revision=${1:?}
+[[ "$revision" =~ ^[0-9a-f]{40}$ ]] || exit 2
+app=${2:?}
+pg=${3:?}
+mode=${4:-update}
+registry_user=${5:?Registry user required}
+[[ "$registry_user" =~ ^[a-zA-Z0-9-]+$ ]] || exit 2
+export DOCKER_CONFIG
+DOCKER_CONFIG=$(mktemp -d /run/ion-registry.XXXXXX)
+trap 'rm -rf "$DOCKER_CONFIG"; rm -f "/tmp/ion-deploy-$revision.tar.gz"' EXIT
+IFS= read -r registry_token
+printf '%s' "$registry_token" | docker login ghcr.io -u "$registry_user" --password-stdin >/dev/null
+unset registry_token
+release="/opt/ion-gift-card/releases/$revision"
+install -d -m 755 "$release"
+tar --no-same-owner -xzf "/tmp/ion-deploy-$revision.tar.gz" -C "$release"
+chmod 755 "$release"/deploy/*.sh
+ln -sfn "$release" /opt/ion-gift-card/current
+"$release/deploy/deploy.sh" "$app" "$pg" "$mode"

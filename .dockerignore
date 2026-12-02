@@ -12,3 +12,13 @@ dist
 coverage
 .nyc_output
 *.log
+.env*
+token
+secrets
+deploy
+test
+.github
+*.env
+*.key
+*_ed25519
+pgbackrest.conf
