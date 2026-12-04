@@ -20,9 +20,14 @@ for repo in 1 2; do
 done
 archive_age=$(compose exec -T --user postgres postgres psql -U postgres -d ion_gift_card -At -c "SELECT coalesce(max(extract(epoch from now()-modification))::bigint,0) FROM pg_ls_archive_statusdir() WHERE name LIKE '%.ready'")
 ok=true
+backup_attempt='null'
+if [[ -f /var/lib/ion-gift-card/backup-status.json ]]; then
+  backup_attempt=$(cat /var/lib/ion-gift-card/backup-status.json)
+  if ! jq -e '.ok == true' <<< "$backup_attempt" >/dev/null; then ok=false; fi
+fi
 if (( disk >= 80 || archive_age > 900 || wal > 2147483648 )); then ok=false; fi
 if ! jq -e 'length == 2 and all(.ok)' <<< "$repositories" >/dev/null; then ok=false; fi
 if ! jq -e 'length == 3 and all(.state == "running" and .health == "healthy")' <<< "$containers" >/dev/null; then ok=false; fi
-jq -cn --argjson ok "$ok" --argjson disk "$disk" --argjson wal "$wal" --argjson repositories "$repositories" --argjson archive_age "$archive_age" --argjson containers "$containers" \
-  '{event:"ion_monitor",ok:$ok,disk_used_percent:$disk,wal_bytes:$wal,repositories:$repositories,oldest_pending_archive_seconds:$archive_age,containers:$containers}'
+jq -cn --argjson ok "$ok" --argjson disk "$disk" --argjson wal "$wal" --argjson repositories "$repositories" --argjson archive_age "$archive_age" --argjson containers "$containers" --argjson backup_attempt "$backup_attempt" \
+  '{event:"ion_monitor",ok:$ok,disk_used_percent:$disk,wal_bytes:$wal,repositories:$repositories,last_backup_attempt:$backup_attempt,oldest_pending_archive_seconds:$archive_age,containers:$containers}'
 [[ "$ok" == true ]]

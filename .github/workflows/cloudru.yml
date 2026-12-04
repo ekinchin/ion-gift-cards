@@ -53,6 +53,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s deploy -p 'test_monitor_notifications.py'
       - run: docker build -t ion-backrest-test:local deploy/postgres
       - run: bash deploy/test-backup-restore.sh
 

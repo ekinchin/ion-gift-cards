@@ -11,7 +11,7 @@ x-app: &app
   init: true
   restart: unless-stopped
   read_only: true
-  tmpfs: [/tmp:size=16m,mode=1777]
+  tmpfs: ['/tmp:size=16m,mode=1777']
   user: node
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]

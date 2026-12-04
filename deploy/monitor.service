@@ -4,6 +4,6 @@ After=docker.service
 
 [Service]
 Type=oneshot
-ExecStart=/opt/ion-gift-card/current/deploy/monitor.sh
-TimeoutStartSec=90
+ExecStart=/usr/bin/python3 /opt/ion-gift-card/current/deploy/monitor-and-notify.py
+TimeoutStartSec=240
 SyslogIdentifier=ion-monitor
