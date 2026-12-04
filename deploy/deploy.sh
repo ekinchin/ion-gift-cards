@@ -31,6 +31,8 @@ if [[ "$mode" == update ]]; then
 else
   test ! -s /var/lib/ion-gift-card/postgres/PG_VERSION || { echo 'Bootstrap requires an empty database directory'; exit 1; }
 fi
+# Drain writers before applying PostgreSQL configuration or schema changes.
+compose stop -t 60 bot api
 compose up -d --wait postgres
 if [[ "$mode" == bootstrap ]]; then
   compose exec -T --user postgres postgres pgbackrest --stanza=ion stanza-create
@@ -40,8 +42,7 @@ if [[ "$mode" == bootstrap ]]; then
     compose exec -T --user postgres postgres pgbackrest --stanza=ion --repo="$repo" --type=full backup
   done
 fi
-# Drain both processes before schema changes. A failure deliberately leaves writers stopped.
-compose stop -t 60 bot api
+# A failure deliberately leaves writers stopped; migrations are not automatically reverted.
 compose run --rm migrate
 compose up -d --wait --wait-timeout 240 api bot
 curl --fail --silent --show-error http://127.0.0.1:3000/ready

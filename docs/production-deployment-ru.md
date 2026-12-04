@@ -2,12 +2,12 @@
 
 Решение от 4 декабря 2026 года: одна VM Serverspace с приложением и PostgreSQL 16 под Docker Compose; два независимых репозитория pgBackRest — Cloud.ru S3 Standard Multi-AZ (repo1) и Yandex Object Storage (repo2). SpaceWeb исключён владельцем. S3 Serverspace не используется: услуга отсутствует в кабинете и не подтверждена действующим предложением; обращения в поддержку по этому вопросу не отправлялись.
 
-Первый запуск: новая пустая БД, без домена, один Telegram polling-бот. API опубликован только на `127.0.0.1:3000`; PostgreSQL не публикуется на хосте. `WEB_APP_URL` пустой. Публичный HTTPS и QR Mini App подключаются после появления домена.
+Production: новая БД, без домена, один Telegram polling-бот `@ioncoffeebot`. API опубликован только на `127.0.0.1:3000`; PostgreSQL — только на `127.0.0.1:5432` для административного доступа через SSH. `WEB_APP_URL` пустой. Публичный HTTPS и QR Mini App подключаются после появления домена.
 
 ## Состояние ресурсов
 
 - Создана VM Serverspace `ion-gift-card-prod`, проект `620897`, ID `l16s1375275`, IPv4 `93.183.73.99`, Moscow Standard (`ds1`): Ubuntu 24.04.4 x64, 1 vCPU, 2 ГБ RAM, boot SSD 30 ГБ, публичная сеть 50 Мбит/с. Состояние в кабинете — Powered on. Цена кабинета — 831,98 ₽ за расчётный месяц. На хост добавлен подтверждённый владельцем публичный ключ `ion-gift-card-admin`.
-- Fingerprint SSH проверен владельцем через Web console: `SHA256:VJyuO/5tys+HJMfgFTlAjyIz5ajQLhXaAIzYkKaaw3s`. Вход с проверкой host key работает. Docker 29.1.3, Compose 2.40.3, каталоги, cron, systemd и logrotate установлены Ansible. Парольный SSH отключён. Отдельный пользователь `iondeploy` использует CI-ключ с запретом forwarding/PTY и sudo только для entrypoint деплоя. Прикладные секреты установлены. API, один polling-бот и PostgreSQL работают, health всех трёх контейнеров успешен; применены восемь миграций. Бот: `@ioncoffeepreprod_bot` (предоставленный владельцем токен).
+- Fingerprint SSH проверен владельцем через Web console: `SHA256:VJyuO/5tys+HJMfgFTlAjyIz5ajQLhXaAIzYkKaaw3s`. Вход с проверкой host key работает. Docker 29.1.3, Compose 2.40.3, каталоги, cron, systemd и logrotate установлены Ansible. Парольный SSH отключён. Отдельный пользователь `iondeploy` использует CI-ключ с запретом forwarding/PTY и sudo только для entrypoint деплоя. Прикладные секреты установлены. API, один polling-бот и PostgreSQL работают, health всех трёх контейнеров успешен; применены восемь миграций. Бот: `@ioncoffeebot` (предоставленный владельцем токен).
 - В Yandex Cloud создан приватный бакет `ion-gift-card-backups-yc-ekinchin`, регион `ru-central1`, endpoint `storage.yandexcloud.net`. Существующие бакеты сайтов не изменялись. Для repo2 создан сервисный аккаунт `storage-sa-26e9b166` (`ajegntblhs10sv920o79`) с `storage.editor` только на этот бакет; широкий локальный ключ от других сайтов на VM не передаётся.
 - В Cloud.ru уже существует приватный Standard-бакет `ion-gift-card-backups`, ID `24464719-abdb-4c74-a28b-e7b4718fe7ab`. Права аккаунта `ion-gift-card-backup` ограничены этим бакетом; тест upload/read/delete выполнен ранее.
 - Комплект восстановления сохранён в Cloud.ru Secret Management: `ion-gift-card/production-recovery`, UUID `9b8fb3a1-2f94-43cf-807a-ffde436136ee`. Последняя включённая версия содержит: реквизиты обоих S3, оба пароля шифрования, HMAC, Telegram-токен, пароль БД, env-файлы, `telegram-route.yaml` и точные digest образов в `images.env`. Предыдущие версии сохранены. Защищённая локальная копия также сохранена; ключи не зависят от единственного локального файла.
@@ -124,3 +124,9 @@ SSH — только ключами, с проверенным host key; CI от
 - [pgBackRest: несколько репозиториев](https://pgbackrest.org/user-guide.html#multi-repo), [асинхронная архивация](https://pgbackrest.org/user-guide.html#async-archiving), [restore](https://pgbackrest.org/user-guide.html#restore).
 - [PostgreSQL 16: архивирование и PITR](https://www.postgresql.org/docs/16/continuous-archiving.html).
 - [Архив прежней инфраструктуры Yandex Cloud](deployment-yandex-cloud.md).
+
+## Локальный DBeaver
+
+В существующей папке `ioncoffeebot` локального DBeaver используется подключение `Production — Serverspace` к БД `ion_gift_card`, пользователь `postgres`. SSH: `93.183.73.99:22`, пользователь `root`, административный ключ через SSH Agent; проверка host key включена. JDBC-адрес за туннелем — `127.0.0.1:5432`. Порт БД не открывается в интернет. Пароль хранится локально в `~/.pgpass` с правами `0600`; в JSON подключения и Git пароль не записывается. Настройки: [SSH](https://dbeaver.com/docs/dbeaver/SSH-Configuration/), [PgPass](https://dbeaver.com/docs/dbeaver/Authentication-PostgreSQL-Pgpass/).
+
+Production-токен подтверждён через `getMe` как `ioncoffeebot`. В `bot.env` задано `TELEGRAM_EXPECTED_BOT_USERNAME=ioncoffeebot`: polling-процесс сверяет имя до удаления webhook и настройки команд и завершается при несовпадении. Токен тестового или preprod-бота не должен попадать в production-конфигурацию.

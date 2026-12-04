@@ -46,6 +46,11 @@ async function main() {
   let timer: ReturnType<typeof setInterval> | undefined;
   try {
     await bot.init();
+    const expectedUsername = process.env.TELEGRAM_EXPECTED_BOT_USERNAME?.replace(/^@/, '').toLowerCase();
+    if (expectedUsername && bot.botInfo.username.toLowerCase() !== expectedUsername) {
+      console.error('{"event":"bot_identity_mismatch"}');
+      throw new Error('Telegram bot identity does not match the deployment configuration');
+    }
     await bot.api.deleteWebhook({ drop_pending_updates: false });
     await configureBotApi(bot);
     await heartbeat();
