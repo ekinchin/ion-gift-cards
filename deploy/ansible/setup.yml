@@ -9,8 +9,8 @@
     - name: Validate release, OS and local secret directory
       ansible.builtin.assert:
         that:
-          - ansible_distribution == 'Ubuntu'
-          - ansible_distribution_version == '24.04'
+          - ansible_facts['distribution'] == 'Ubuntu'
+          - ansible_facts['distribution_version'] == '24.04'
           - release_revision is match('^[a-f0-9]{40}$')
           - not (install_production_secrets | default(true) | bool) or production_secret_dir is defined
         fail_msg: Supply a full Git revision and a local secret directory for Ubuntu 24.04.
@@ -84,6 +84,57 @@
         owner: root
         group: root
         mode: '0755'
+    - name: Create the CI deployment account
+      ansible.builtin.user:
+        name: iondeploy
+        shell: /bin/bash
+        create_home: true
+        password_lock: true
+      when: ci_public_key_file is defined
+    - name: Create the CI SSH directory
+      ansible.builtin.file:
+        path: /home/iondeploy/.ssh
+        state: directory
+        owner: root
+        group: iondeploy
+        mode: '0750'
+      when: ci_public_key_file is defined
+    - name: Install the restricted CI public key
+      ansible.builtin.copy:
+        content: "restrict {{ lookup('ansible.builtin.file', ci_public_key_file) | trim }}\n"
+        dest: /home/iondeploy/.ssh/authorized_keys
+        owner: root
+        group: iondeploy
+        mode: '0640'
+      when: ci_public_key_file is defined
+    - name: Allow the CI deployment entrypoint
+      ansible.builtin.copy:
+        content: "iondeploy ALL=(root) NOPASSWD: /opt/ion-gift-card/install-release *\n"
+        dest: /etc/sudoers.d/ion-deploy
+        owner: root
+        group: root
+        mode: '0440'
+        validate: /usr/sbin/visudo -cf %s
+      when: ci_public_key_file is defined
+    - name: Require keys for SSH authentication
+      ansible.builtin.copy:
+        content: |
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+          PermitRootLogin prohibit-password
+          PubkeyAuthentication yes
+          PermitEmptyPasswords no
+          X11Forwarding no
+          AllowAgentForwarding no
+        dest: /etc/ssh/sshd_config.d/20-ion-hardening.conf
+        owner: root
+        group: root
+        mode: '0644'
+        validate: /usr/sbin/sshd -t -f %s
+      notify: Reload SSH
+    - name: Validate the complete SSH configuration
+      ansible.builtin.command: /usr/sbin/sshd -t
+      changed_when: false
     - name: Install schedules and log rotation
       ansible.builtin.copy:
         src: "{{ project_dir }}/deploy/{{ item.src }}"
@@ -104,3 +155,8 @@
         daemon_reload: true
       loop: [docker, cron]
     # Start ion-monitor.timer only after bootstrap, migrations and both full backups.
+  handlers:
+    - name: Reload SSH
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: reloaded
