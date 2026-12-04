@@ -42,6 +42,8 @@ services:
     volumes:
       - /var/lib/ion-gift-card/postgres:/var/lib/postgresql/data
       - /etc/pgbackrest:/etc/pgbackrest:ro
+      - /var/lib/ion-gift-card/pgbackrest-spool:/var/spool/pgbackrest
+      - /var/log/ion-gift-card/pgbackrest:/var/log/pgbackrest
     command:
       - postgres
       - -c
@@ -57,7 +59,7 @@ services:
       - -c
       - archive_command=pgbackrest --stanza=ion archive-push %p
     healthcheck:
-      test: [CMD-SHELL, 'pg_isready -U postgres -d ion_gift_card']
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U postgres -d ion_gift_card']
       interval: 10s
       timeout: 5s
       retries: 10

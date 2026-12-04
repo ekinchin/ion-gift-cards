@@ -1,0 +1,106 @@
+---
+- name: Prepare the production Ubuntu VM
+  hosts: production
+  become: true
+  vars:
+    project_dir: "{{ playbook_dir }}/../.."
+    release_dir: "/opt/ion-gift-card/releases/{{ release_revision }}"
+  pre_tasks:
+    - name: Validate release, OS and local secret directory
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution == 'Ubuntu'
+          - ansible_distribution_version == '24.04'
+          - release_revision is match('^[a-f0-9]{40}$')
+          - not (install_production_secrets | default(true) | bool) or production_secret_dir is defined
+        fail_msg: Supply a full Git revision and a local secret directory for Ubuntu 24.04.
+  tasks:
+    - name: Inspect the current release
+      ansible.builtin.stat:
+        path: /opt/ion-gift-card/current
+        follow: false
+      register: current_release
+    - name: Install runtime packages
+      ansible.builtin.apt:
+        name: [docker.io, docker-compose-v2, curl, ca-certificates, cron, jq, logrotate]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+    - name: Create runtime directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner | default('root') }}"
+        group: "{{ item.group | default('root') }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - {path: /etc/ion-gift-card, mode: '0700'}
+        - {path: /etc/pgbackrest, group: '999', mode: '0750'}
+        - {path: /var/lib/ion-gift-card/postgres, owner: '999', group: '999', mode: '0700'}
+        - {path: /var/lib/ion-gift-card/pgbackrest-spool, owner: '999', group: '999', mode: '0750'}
+        - {path: /var/log/ion-gift-card/pgbackrest, owner: '999', group: '999', mode: '0750'}
+        - {path: "{{ release_dir }}", mode: '0755'}
+    - name: Copy deployment configuration
+      ansible.builtin.copy:
+        src: "{{ project_dir }}/deploy/"
+        dest: "{{ release_dir }}/deploy/"
+        owner: root
+        group: root
+        mode: preserve
+    - name: Select initial release without replacing an existing deployment
+      ansible.builtin.file:
+        src: "{{ release_dir }}"
+        dest: /opt/ion-gift-card/current
+        state: link
+        force: false
+      when:
+        - initialize_release | default(false) | bool
+        - not current_release.stat.exists
+    - name: Install application secrets
+      ansible.builtin.copy:
+        src: "{{ production_secret_dir }}/{{ item }}"
+        dest: "/etc/ion-gift-card/{{ item }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop: [api.env, bot.env, postgres.env]
+      no_log: true
+      diff: false
+      when: install_production_secrets | default(true) | bool
+    - name: Install encrypted repository configuration
+      ansible.builtin.copy:
+        src: "{{ production_secret_dir }}/pgbackrest.conf"
+        dest: /etc/pgbackrest/pgbackrest.conf
+        owner: root
+        group: '999'
+        mode: '0640'
+      no_log: true
+      diff: false
+      when: install_production_secrets | default(true) | bool
+    - name: Install deployment entrypoint
+      ansible.builtin.copy:
+        src: "{{ project_dir }}/deploy/install-release"
+        dest: /opt/ion-gift-card/install-release
+        owner: root
+        group: root
+        mode: '0755'
+    - name: Install schedules and log rotation
+      ansible.builtin.copy:
+        src: "{{ project_dir }}/deploy/{{ item.src }}"
+        dest: "{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - {src: backup.cron, dest: /etc/cron.d/ion-gift-card}
+        - {src: monitor.service, dest: /etc/systemd/system/ion-monitor.service}
+        - {src: monitor.timer, dest: /etc/systemd/system/ion-monitor.timer}
+        - {src: pgbackrest.logrotate, dest: /etc/logrotate.d/ion-pgbackrest}
+    - name: Enable runtime services and reload unit files
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: started
+        enabled: true
+        daemon_reload: true
+      loop: [docker, cron]
+    # Start ion-monitor.timer only after bootstrap, migrations and both full backups.

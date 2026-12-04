@@ -1,0 +1,9 @@
+/var/log/ion-gift-card/pgbackrest/*.log {
+    daily
+    maxsize 10M
+    rotate 3
+    missingok
+    notifempty
+    compress
+    copytruncate
+}

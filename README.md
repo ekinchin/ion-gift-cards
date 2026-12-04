@@ -91,7 +91,7 @@ npm run dev
 npm run bot
 ```
 
-Для QR-сканера Telegram Mini App укажите публичный HTTPS URL страницы `/qr` вашего API. В принятой production-схеме её отдаёт API на VM Cloud.ru; отдельный S3-бакет для статики не требуется:
+Для QR-сканера Telegram Mini App укажите публичный HTTPS URL страницы `/qr` вашего API. В принятой production-схеме её отдаёт API на VM; отдельный S3-бакет для статики не требуется:
 
 ```bash
 WEB_APP_URL=https://<your-host>/qr npm run bot
@@ -208,9 +208,9 @@ npm audit --omit=dev
 
 ## Production deployment
 
-Принята новая бюджетная схема: одна VM Evolution Compute в Cloud.ru с приложением и PostgreSQL под Docker Compose, приватный GHCR, деплой через GitHub Actions по SSH, физические копии БД и WAL в **Cloud.ru S3 Standard с Multi-AZ**. Логи и мониторинг также размещаются в Cloud.ru. GHCR и GitHub Actions остаются сервисами CI/CD. Реализация production Compose и workflow предстоит. Архитектура, секреты, резервирование, восстановление и смета описаны в [схеме production на одной VM](docs/production-deployment-ru.md).
+Принята схема: одна VM Serverspace с приложением и PostgreSQL 16 под Docker Compose; два независимых репозитория pgBackRest — **Cloud.ru S3 Standard Multi-AZ** и **второй провайдер S3 (выбирается)**. Физические копии и WAL отправляются в каждый репозиторий. Приватный GHCR и GitHub Actions сохраняются; начальная подготовка VM описана Ansible. Первый запуск — новая БД, без домена, один polling-бот.
 
-Прежний деплой в Yandex Cloud выведен из эксплуатации 7 ноября 2026 года. Старые workflow и скрипт создания VM удалены; push тега пока не запускает деплой. См. [архив прежней инфраструктуры](docs/deployment-yandex-cloud.md). Локальный запуск через Docker Compose сохранён.
+VM Serverspace создана: 1 vCPU / 2 ГБ / 30 ГБ SSD, Ubuntu 24.04.4. Настройка окружения и запуск приложения ещё не выполнены; второй S3 не создан. В текущем кабинете Serverspace S3 отсутствует, выбор второго провайдера согласовывается. Для текущих инструкций, статуса, секретов, восстановления и сметы см. [схему production](docs/production-deployment-ru.md) и [инструкцию деплоя](deploy/README.md). Исторический деплой Yandex Cloud выведен из эксплуатации; его описание находится в [архиве](docs/deployment-yandex-cloud.md).
 
 ## Добавление оператора
 

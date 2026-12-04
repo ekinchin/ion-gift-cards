@@ -1,4 +1,4 @@
-name: Cloud.ru production
+name: Production VM
 on:
   push:
     branches: [main]
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloudru-production
+  group: ion-production
   cancel-in-progress: false
 
 jobs:
@@ -48,9 +48,17 @@ jobs:
       - run: npm run db:migrate
       - run: node --experimental-strip-types --test --test-concurrency=1 test/*.test.ts
 
+  backup-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t ion-backrest-test:local deploy/postgres
+      - run: bash deploy/test-backup-restore.sh
+
   images:
     if: github.event_name != 'pull_request'
-    needs: test
+    needs: [test, backup-recovery]
     runs-on: ubuntu-latest
     permissions:
       contents: read

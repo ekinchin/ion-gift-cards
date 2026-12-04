@@ -30,8 +30,11 @@ fi
 compose up -d --wait postgres
 if [[ "$mode" == bootstrap ]]; then
   compose exec -T --user postgres postgres pgbackrest --stanza=ion stanza-create
+  # check validates archiving to every configured repository; it has no --repo option.
   compose exec -T --user postgres postgres pgbackrest --stanza=ion check
-  compose exec -T --user postgres postgres pgbackrest --stanza=ion --type=full backup
+  for repo in 1 2; do
+    compose exec -T --user postgres postgres pgbackrest --stanza=ion --repo="$repo" --type=full backup
+  done
 fi
 # Drain both processes before schema changes. A failure deliberately leaves writers stopped.
 compose stop -t 60 bot api

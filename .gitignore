@@ -13,3 +13,4 @@ secrets/
 *.key
 *_ed25519
 pgbackrest.conf
+deploy/ansible/inventory.ini

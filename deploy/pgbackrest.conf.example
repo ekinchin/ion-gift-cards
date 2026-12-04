@@ -12,12 +12,30 @@ repo1-cipher-pass=REPLACE_RANDOM_PASSWORD_AND_KEEP_AN_OFFLINE_COPY
 repo1-retention-full=2
 repo1-retention-archive=2
 repo1-retention-archive-type=full
+# Independent second provider. Copy endpoint/region from its connection panel.
+repo2-type=s3
+repo2-path=/ion-gift-card
+repo2-s3-endpoint=REPLACE_SECOND_S3_ENDPOINT_WITHOUT_SCHEME
+repo2-s3-region=REPLACE_SECOND_S3_REGION
+repo2-s3-uri-style=path
+repo2-s3-bucket=REPLACE_SECOND_PRIVATE_BUCKET
+repo2-s3-key=REPLACE_SECOND_ACCESS_KEY
+repo2-s3-key-secret=REPLACE_SECOND_SECRET_KEY
+repo2-cipher-type=aes-256-cbc
+repo2-cipher-pass=REPLACE_SECOND_PASSWORD_AND_KEEP_AN_OFFLINE_COPY
+repo2-retention-full=2
+repo2-retention-archive=2
+repo2-retention-archive-type=full
+archive-async=y
+spool-path=/var/spool/pgbackrest
+# Never set archive-push-queue-max: dropping WAL breaks recovery chains.
 compress-type=gz
 compress-level=3
 process-max=1
 start-fast=y
 log-level-console=info
-log-level-file=off
+log-level-file=warn
+log-path=/var/log/pgbackrest
 
 [ion]
 pg1-path=/var/lib/postgresql/data
