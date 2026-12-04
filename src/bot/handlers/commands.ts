@@ -1,7 +1,7 @@
 import type { Bot } from 'grammy';
 import type { TelegramConfig } from '../../configuration/configuration-service.ts';
 import { userCopy } from '../../copy.ts';
-import type { MyContext } from '../context.ts';
+import { clearPendingCardFlow, type MyContext } from '../context.ts';
 import { createCardOperationCommandHandler } from './card-operation-command.ts';
 import { acceptTransferCommandHandler } from './commands/accept-transfer.ts';
 import { balanceCommandHandler } from './commands/balance.ts';
@@ -36,6 +36,10 @@ export const operatorBotCommands = [
 export const botCommands = customerBotCommands;
 
 export function registerCommandHandlers(bot: Bot<MyContext>, telegramConfig: TelegramConfig) {
+  bot.command(operatorBotCommands.map(({ command }) => command), async (ctx, next) => {
+    clearPendingCardFlow(ctx.session);
+    await next();
+  });
   bot.command('start', startCommandHandler);
   bot.command('balance', balanceCommandHandler);
   bot.command('my_card', myCardsCommandHandler);

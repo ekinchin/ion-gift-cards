@@ -1,12 +1,13 @@
 import { userCopy } from '../../copy.ts';
 import { AppError } from '../../application/errors.ts';
+import type { TelegramConfig } from '../../configuration/configuration-service.ts';
 import { cardOwnershipService, cardService, customerRepository } from '../../services/index.ts';
 import { hashTelegramUserIdForBot } from '../telegram-identity.ts';
 import { replyWithCardQr } from '../card-qr.ts';
 import type { MyContext, PendingConsentAction, PendingOwnershipConfirmation } from '../context.ts';
 import { formatBotErrorMessage } from '../error-copy.ts';
 import { resolveBotActor } from './access.ts';
-import { mainMenuKeyboard, type MainMenuOptions } from './keyboards.ts';
+import { mainMenuKeyboard, replyScanPrompt, type MainMenuOptions } from './keyboards.ts';
 import type { TransactionWithReceipt } from '../../types/index.ts';
 import { formatReceiptVerificationError } from '../receipt-flow.ts';
 
@@ -33,11 +34,12 @@ function isNoOwnedCardsError(error: unknown) {
 }
 
 export async function replyBalance(ctx: MyContext, code: string) {
+  const menu = await mainMenuReplyOptions(ctx);
   try {
     const { balance } = await cardService.getBalance(code);
-    await ctx.reply(`${userCopy.bot.cards.card}: ${code}\n${userCopy.bot.cards.balance}: ${balance} ₽`);
+    await ctx.reply(`${userCopy.bot.cards.card}: ${code}\n${userCopy.bot.cards.balance}: ${balance} ₽`, menu);
   } catch (error) {
-    await ctx.reply(`${userCopy.bot.replies.errorPrefix} ${formatBotErrorMessage(error)}`);
+    await ctx.reply(`${userCopy.bot.replies.errorPrefix} ${formatBotErrorMessage(error)}`, menu);
   }
 }
 
@@ -116,13 +118,21 @@ export async function replyMyCards(ctx: MyContext) {
 }
 
 export async function getCurrentCustomerMenuOptions(ctx: MyContext): Promise<MainMenuOptions> {
-  const customer = await findCurrentCustomer(ctx);
+  const customer = ctx.from ? await findCurrentCustomer(ctx) : null;
   if (!customer) {
     return { hasLinkedCard: false };
   }
 
   const cards = await cardOwnershipService.listCards(customer.id);
   return { hasLinkedCard: cards.length > 0 };
+}
+
+export async function mainMenuReplyOptions(ctx: MyContext, hasLinkedCard?: boolean) {
+  const isOperator = Boolean(ctx.from && (await resolveBotActor(ctx)).operatorId);
+  const options = !isOperator && hasLinkedCard === undefined
+    ? await getCurrentCustomerMenuOptions(ctx)
+    : { hasLinkedCard };
+  return { reply_markup: mainMenuKeyboard(isOperator, options) };
 }
 
 export async function replyExistingLinkedCard(ctx: MyContext): Promise<boolean> {
@@ -150,9 +160,9 @@ export async function createPersonalCardForCurrentCustomer(ctx: MyContext) {
   try {
     const { card, created } = await cardOwnershipService.createPersonalCard(customer.id);
     const title = created ? userCopy.bot.cardQr.personalCreated : userCopy.bot.cardQr.existingCard;
-    await replyWithCardQr(ctx, title, card);
+    await replyWithCardQr(ctx, title, card, await mainMenuReplyOptions(ctx, true));
   } catch (error) {
-    await ctx.reply(`${userCopy.bot.replies.errorPrefix} ${formatBotErrorMessage(error)}`);
+    await ctx.reply(`${userCopy.bot.replies.errorPrefix} ${formatBotErrorMessage(error)}`, await mainMenuReplyOptions(ctx));
   }
 }
 
@@ -222,6 +232,20 @@ export async function replyOwnedHistory(
   }
 }
 
+export async function promptLinkCardScan(ctx: MyContext, telegramConfig: TelegramConfig) {
+  const actor = await resolveBotActor(ctx);
+  ctx.session.action = 'link';
+  await replyScanPrompt(
+    ctx,
+    telegramConfig,
+    userCopy.bot.prompts.linkScan,
+    { action: 'link' },
+    userCopy.bot.prompts.linkManualFallback,
+    Boolean(actor.operatorId),
+    { hasLinkedCard: false }
+  );
+}
+
 export async function linkCardToCurrentCustomer(ctx: MyContext, code: string) {
   if (!await requirePersonalDataConsent(ctx, { action: 'linkCard', code })) {
     return;
@@ -232,9 +256,12 @@ export async function linkCardToCurrentCustomer(ctx: MyContext, code: string) {
 
   try {
     const card = await cardOwnershipService.linkCard(customer.id, code);
-    await ctx.reply(`${userCopy.bot.operations.linked}\n${userCopy.bot.cards.card}: ${card.code}\n${userCopy.bot.cards.balance}: ${card.balance} ₽`);
+    await ctx.reply(
+      `${userCopy.bot.operations.linked}\n${userCopy.bot.cards.card}: ${card.code}\n${userCopy.bot.cards.balance}: ${card.balance} ₽`,
+      await mainMenuReplyOptions(ctx, true)
+    );
   } catch (error) {
-    await ctx.reply(`${userCopy.bot.replies.errorPrefix} ${formatBotErrorMessage(error)}`);
+    await ctx.reply(`${userCopy.bot.replies.errorPrefix} ${formatBotErrorMessage(error)}`, await mainMenuReplyOptions(ctx));
   }
 }
 
@@ -263,18 +290,15 @@ export async function promptOwnershipConfirmation(ctx: MyContext, action: Pendin
 export async function unlinkCardFromCurrentCustomer(ctx: MyContext, code: string) {
   const customer = await findCurrentCustomer(ctx);
   if (!customer) {
-    await ctx.reply(userCopy.bot.replies.noLinkedCard);
+    await ctx.reply(userCopy.bot.replies.noLinkedCard, await mainMenuReplyOptions(ctx, false));
     return;
   }
 
   try {
     const card = await cardOwnershipService.unlinkCard(customer.id, code);
-    const actor = await resolveBotActor(ctx);
-    await replyWithCardQr(ctx, userCopy.bot.cardQr.unlinked, card, {
-      reply_markup: mainMenuKeyboard(Boolean(actor.operatorId), { hasLinkedCard: false }),
-    });
+    await replyWithCardQr(ctx, userCopy.bot.cardQr.unlinked, card, await mainMenuReplyOptions(ctx));
   } catch (error) {
-    await ctx.reply(`${userCopy.bot.replies.errorPrefix} ${formatBotErrorMessage(error)}`);
+    await ctx.reply(`${userCopy.bot.replies.errorPrefix} ${formatBotErrorMessage(error)}`, await mainMenuReplyOptions(ctx));
   }
 }
 
@@ -295,42 +319,38 @@ export async function promptUnlinkConfirmation(ctx: MyContext, code?: string) {
 export async function unlinkCurrentCardFromCurrentCustomer(ctx: MyContext) {
   const customer = await findCurrentCustomer(ctx);
   if (!customer) {
-    await ctx.reply(userCopy.bot.replies.noLinkedCard);
+    await ctx.reply(userCopy.bot.replies.noLinkedCard, await mainMenuReplyOptions(ctx, false));
     return;
   }
 
   try {
     const card = await cardOwnershipService.unlinkCurrentCard(customer.id);
-    const actor = await resolveBotActor(ctx);
-    await replyWithCardQr(ctx, userCopy.bot.cardQr.unlinked, card, {
-      reply_markup: mainMenuKeyboard(Boolean(actor.operatorId), { hasLinkedCard: false }),
-    });
+    await replyWithCardQr(ctx, userCopy.bot.cardQr.unlinked, card, await mainMenuReplyOptions(ctx, false));
   } catch (error) {
-    await ctx.reply(`${userCopy.bot.replies.errorPrefix} ${formatBotErrorMessage(error)}`);
+    await ctx.reply(`${userCopy.bot.replies.errorPrefix} ${formatBotErrorMessage(error)}`, await mainMenuReplyOptions(ctx));
   }
 }
 
 export async function replyHistory(ctx: MyContext, code: string) {
+  const actor = await resolveBotActor(ctx);
+  const customer = !actor.operatorId && ctx.from ? await findCurrentCustomer(ctx) : null;
+  if (customer) {
+    actor.customerId = customer.id;
+  }
+  const hasLinkedCard = customer ? (await cardOwnershipService.listCards(customer.id)).length > 0 : false;
+  const menu = { reply_markup: mainMenuKeyboard(Boolean(actor.operatorId), { hasLinkedCard }) };
   try {
-    const actor = await resolveBotActor(ctx);
-    if (!actor.operatorId) {
-      const customer = await findCurrentCustomer(ctx);
-      if (customer) {
-        actor.customerId = customer.id;
-      }
-    }
-
     const { card, transactions } = await cardOwnershipService.getHistoryByCode(code, actor);
     if (transactions.length === 0) {
-      await ctx.reply(`${userCopy.bot.cards.card}: ${card.code}\n${userCopy.bot.replies.historyEmpty}`);
+      await ctx.reply(`${userCopy.bot.cards.card}: ${card.code}\n${userCopy.bot.replies.historyEmpty}`, menu);
       return;
     }
     const lines = transactions.slice(0, 10).map((tx) => {
       const sign = tx.type === 'DEBIT' ? userCopy.bot.operations.debitSign : userCopy.bot.operations.creditSign;
       return `${sign} ${tx.amount} ₽ → ${tx.balance_after} ₽${formatReceiptSummary(tx)}`;
     });
-    await ctx.reply(`${userCopy.bot.cards.card}: ${card.code}\n${userCopy.bot.replies.recentOperations}\n\n${lines.join('\n')}`);
+    await ctx.reply(`${userCopy.bot.cards.card}: ${card.code}\n${userCopy.bot.replies.recentOperations}\n\n${lines.join('\n')}`, menu);
   } catch (error) {
-    await ctx.reply(`${userCopy.bot.replies.errorPrefix} ${formatBotErrorMessage(error)}`);
+    await ctx.reply(`${userCopy.bot.replies.errorPrefix} ${formatBotErrorMessage(error)}`, menu);
   }
 }

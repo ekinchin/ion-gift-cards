@@ -7,7 +7,7 @@ import { cardOwnershipService, featureFlagService } from '../../../services/inde
 import type { MyContext } from '../../context.ts';
 import { formatBotErrorMessage } from '../../error-copy.ts';
 import { hashTelegramUserIdForBot } from '../../telegram-identity.ts';
-import { findCurrentCustomer, promptOwnershipConfirmation } from '../card-replies.ts';
+import { findCurrentCustomer, mainMenuReplyOptions, promptOwnershipConfirmation } from '../card-replies.ts';
 import { getOperator } from '../operators.ts';
 
 export async function assertCardTransferEnabled(options: {
@@ -56,7 +56,7 @@ export async function transferCommandHandler(ctx: CommandContext<MyContext>) {
 export async function startTransferForCurrentCustomer(ctx: MyContext, code: string) {
   const customer = await findCurrentCustomer(ctx);
   if (!customer) {
-    await ctx.reply(userCopy.bot.replies.noLinkedCard);
+    await ctx.reply(userCopy.bot.replies.noLinkedCard, await mainMenuReplyOptions(ctx, false));
     return;
   }
 
@@ -69,9 +69,10 @@ export async function startTransferForCurrentCustomer(ctx: MyContext, code: stri
     await ctx.reply(
       `${userCopy.bot.operations.transfer}: ${card.code}\n` +
       `${userCopy.bot.operations.transferForwardCommand}\n/accept_transfer ${token}\n\n` +
-      `${userCopy.bot.operations.transferExpiresAt} ${expiresAt.toLocaleString('ru-RU')}.`
+      `${userCopy.bot.operations.transferExpiresAt} ${expiresAt.toLocaleString('ru-RU')}.`,
+      await mainMenuReplyOptions(ctx, true)
     );
   } catch (error) {
-    await ctx.reply(`${userCopy.bot.replies.errorPrefix} ${formatBotErrorMessage(error)}`);
+    await ctx.reply(`${userCopy.bot.replies.errorPrefix} ${formatBotErrorMessage(error)}`, await mainMenuReplyOptions(ctx));
   }
 }

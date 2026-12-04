@@ -7,12 +7,18 @@ import { createTextMessageHandler } from '../src/bot/handlers/messages/text.ts';
 import { createLinkCommandHandler } from '../src/bot/handlers/commands/link.ts';
 import { startCommandHandler } from '../src/bot/handlers/commands/start.ts';
 import { unlinkCommandHandler } from '../src/bot/handlers/commands/unlink.ts';
+import { mainMenuKeyboard } from '../src/bot/handlers/keyboards.ts';
 import { menuButtonLabels } from '../src/bot/menu.ts';
 import { NoOwnedCardsError } from '../src/application/errors.ts';
 import { userCopy } from '../src/copy.ts';
 
 const now = new Date('2026-06-28T10:00:00.000Z');
 const telegramConfig = { token: 'token', webAppUrl: 'https://example.com/qr' };
+
+test.beforeEach(({ mock }) => {
+  mock.method(operatorRepository, 'findByTelegramUserIdHash', async () => null);
+  mock.method(customerRepository, 'findByTelegramUserIdHash', async () => null);
+});
 
 function makeCard(overrides: Partial<Card> = {}): Card {
   return {
@@ -257,17 +263,19 @@ test('manual code after balance scan prompt shows public balance', async () => {
     assert.equal(ctx.replies.length, 1);
     assert.match(ctx.replies[0]!.text, /ION-MANUAL01/);
     assert.match(ctx.replies[0]!.text, /750/);
+    assert.deepEqual(ctx.replies[0]!.options, { reply_markup: mainMenuKeyboard(false, { hasLinkedCard: false }) });
   } finally {
     restoreBalance();
   }
 });
 
-test('manual code after history scan prompt shows authorized public history', async () => {
+test('manual code after history scan prompt shows authorized public history', async ({ mock }) => {
   const card = makeCard({ code: 'ION-HISTORY01' });
   const ctx = makeContext();
   ctx.session.action = 'history';
   const restoreOperator = patchMethod(operatorRepository, 'findByTelegramUserIdHash', async () => null);
   const restoreLookup = patchMethod(customerRepository, 'findByTelegramUserIdHash', async () => makeResolvedCustomer());
+  mock.method(cardOwnershipService, 'listCards', async () => [card]);
   const restoreHistory = patchMethod(cardOwnershipService, 'getHistoryByCode', async () => ({
     card,
     transactions: [makeTransaction({ card_id: card.id })],
@@ -281,6 +289,7 @@ test('manual code after history scan prompt shows authorized public history', as
     assert.equal(ctx.replies.length, 1);
     assert.match(ctx.replies[0]!.text, /Последние операции/);
     assert.match(ctx.replies[0]!.text, /ION-HISTORY01/);
+    assert.deepEqual(ctx.replies[0]!.options, { reply_markup: mainMenuKeyboard(false, { hasLinkedCard: true }) });
   } finally {
     restoreHistory();
     restoreLookup();
@@ -324,7 +333,7 @@ test('link command without a code shows the existing card instead of a scan prom
   }
 });
 
-test('menu link manually entered code links immediately after consent', async () => {
+test('menu link without a scanner offers manual linking and returns to the menu', async () => {
   const card = makeCard();
   const ctx = makeContext();
   const restoreOperator = patchMethod(operatorRepository, 'findByTelegramUserIdHash', async () => null);
@@ -345,9 +354,10 @@ test('menu link manually entered code links immediately after consent', async ()
   }));
 
   try {
-    const menuHandled = await handleMenuButton(ctx as never, menuButtonLabels.link, telegramConfig);
+    const menuHandled = await handleMenuButton(ctx as never, menuButtonLabels.link, { ...telegramConfig, webAppUrl: undefined });
     assert.equal(menuHandled, true);
     assert.equal(ctx.session.action, 'link');
+    assert.deepEqual(ctx.replies.at(-1)!.options, { reply_markup: mainMenuKeyboard(false, { hasLinkedCard: false }) });
 
     const pendingHandled = await handlePendingMenuAction(ctx as never, card.code, telegramConfig);
 
@@ -357,6 +367,7 @@ test('menu link manually entered code links immediately after consent', async ()
     assert.match(ctx.replies.at(-1)!.text, /Карта привязана/);
     assert.match(ctx.replies.at(-1)!.text, new RegExp(card.code));
     assert.match(ctx.replies.at(-1)!.text, new RegExp(String(card.balance)));
+    assert.deepEqual(ctx.replies.at(-1)!.options, { reply_markup: mainMenuKeyboard(false, { hasLinkedCard: true }) });
   } finally {
     restoreLink();
     restoreList();

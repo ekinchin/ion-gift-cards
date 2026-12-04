@@ -1,7 +1,7 @@
 import type { TelegramConfig } from '../../../configuration/configuration-service.ts';
 import { userCopy } from '../../../copy.ts';
 import { cardService, transactionReceiptService } from '../../../services/index.ts';
-import type { MyContext, PendingReceiptAttachment } from '../../context.ts';
+import { clearPendingCardFlow, type MyContext, type PendingReceiptAttachment } from '../../context.ts';
 import { formatBotErrorMessage } from '../../error-copy.ts';
 import { parseScanWebAppData, type ScanAction, type ScanWebAppPayload } from '../../scan-web-app.ts';
 import {
@@ -10,6 +10,7 @@ import {
 } from '../../receipt-flow.ts';
 import {
   linkCardToCurrentCustomer,
+  mainMenuReplyOptions,
   replyBalance,
   replyHistory,
 } from '../card-replies.ts';
@@ -174,12 +175,15 @@ export function createWebAppDataMessageHandler(telegramConfig: TelegramConfig) {
     ctx.session.action = undefined;
     const payload = parseScanWebAppData(ctx.message!.web_app_data!.data);
     if (!payload) {
-      await ctx.reply(userCopy.bot.replies.scanDataUnreadable);
+      const { pendingCardOperation, pendingReceipt } = ctx.session;
+      await ctx.reply(userCopy.bot.replies.scanDataUnreadable, pendingCardOperation || pendingReceipt
+        ? undefined
+        : await mainMenuReplyOptions(ctx));
       return;
     }
 
     if (payload.action !== 'receipt') {
-      ctx.session.pendingCardOperation = undefined;
+      clearPendingCardFlow(ctx.session);
     }
 
     await webAppActionHandlers[payload.action](ctx, payload, telegramConfig);

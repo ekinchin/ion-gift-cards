@@ -2,7 +2,7 @@ import type { TelegramConfig } from '../../configuration/configuration-service.t
 import { userCopy } from '../../copy.ts';
 import { cardService } from '../../services/index.ts';
 import { replyWithCardQr } from '../card-qr.ts';
-import type { MyContext } from '../context.ts';
+import { clearPendingCardFlow, type MyContext } from '../context.ts';
 import { formatBotErrorMessage } from '../error-copy.ts';
 import { parseMenuButton } from '../menu.ts';
 import {
@@ -15,6 +15,7 @@ import { promptForReceiptAttachment } from '../receipt-flow.ts';
 import {
   createPersonalCardForCurrentCustomer,
   linkCardToCurrentCustomer,
+  promptLinkCardScan,
   promptUnlinkConfirmation,
   replyBalance,
   replyExistingLinkedCard,
@@ -54,7 +55,7 @@ export async function handleMenuButton(
     return false;
   }
 
-  ctx.session.pendingCardOperation = undefined;
+  clearPendingCardFlow(ctx.session);
   ctx.session.action = getPendingActionForMenuAction(action);
 
   if (action === 'balance') {
@@ -89,17 +90,7 @@ export async function handleMenuButton(
     if (!await requirePersonalDataConsent(ctx, { action: 'linkCard' })) {
       return true;
     }
-    ctx.session.action = 'link';
-    const actor = await resolveBotActor(ctx);
-    await replyScanPrompt(
-      ctx,
-      telegramConfig,
-      userCopy.bot.prompts.linkScan,
-      { action: 'link' },
-      userCopy.bot.prompts.linkManualFallback,
-      Boolean(actor.operatorId),
-      { hasLinkedCard: false }
-    );
+    await promptLinkCardScan(ctx, telegramConfig);
     return true;
   }
 

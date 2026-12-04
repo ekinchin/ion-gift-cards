@@ -1,12 +1,10 @@
-import type { CommandContext } from 'grammy';
 import { userCopy } from '../../../copy.ts';
 import type { MyContext } from '../../context.ts';
 import { getCurrentCustomerMenuOptions } from '../card-replies.ts';
 import { mainMenuKeyboard } from '../keyboards.ts';
 import { getOperator } from '../operators.ts';
 
-export async function startCommandHandler(ctx: CommandContext<MyContext>) {
-  ctx.session.action = undefined;
+export async function startCommandHandler(ctx: MyContext) {
   const operator = await getOperator(ctx.from?.id || 0);
   if (operator) {
     await ctx.reply(

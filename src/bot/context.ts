@@ -36,3 +36,11 @@ export interface SessionData {
 }
 
 export type MyContext = Context & SessionFlavor<SessionData>;
+
+export function clearPendingCardFlow(session: SessionData) {
+  session.action = undefined;
+  session.pendingCardOperation = undefined;
+  session.pendingConsentAction = undefined;
+  session.pendingOwnershipConfirmation = undefined;
+  session.pendingUnlinkConfirmation = undefined;
+}

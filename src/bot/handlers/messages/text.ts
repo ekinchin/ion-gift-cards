@@ -1,7 +1,7 @@
 import type { TelegramConfig } from '../../../configuration/configuration-service.ts';
 import { userCopy } from '../../../copy.ts';
 import { cardOwnershipService, cardService, customerRepository, transactionReceiptService } from '../../../services/index.ts';
-import type { MyContext } from '../../context.ts';
+import { clearPendingCardFlow, type MyContext, type PendingConsentAction } from '../../context.ts';
 import { formatBotErrorMessage } from '../../error-copy.ts';
 import {
   formatReceiptSkipReason,
@@ -9,143 +9,146 @@ import {
   promptForReceiptAttachment,
 } from '../../receipt-flow.ts';
 import { requireBotOperator } from '../access.ts';
-import { mainMenuKeyboard, replyScanPrompt } from '../keyboards.ts';
+import { mainMenuKeyboard } from '../keyboards.ts';
 import {
   createPersonalCardForCurrentCustomer,
   linkCardToCurrentCustomer,
+  mainMenuReplyOptions,
+  promptLinkCardScan,
   promptOwnershipConfirmation,
   resolveCurrentCustomer,
   unlinkCardFromCurrentCustomer,
   unlinkCurrentCardFromCurrentCustomer,
 } from '../card-replies.ts';
 import { handleMenuButton, handlePendingMenuAction } from '../menu-handlers.ts';
-import { resolveBotActor } from '../access.ts';
 import { acceptTransferForCurrentCustomer } from '../commands/accept-transfer.ts';
+import { startCommandHandler } from '../commands/start.ts';
 import { startTransferForCurrentCustomer } from '../commands/transfer.ts';
 
-async function handlePersonalDataConsentResponse(
-  ctx: MyContext,
-  text: string,
-  telegramConfig: TelegramConfig
-) {
+const confirmationButtons = new Set<string>([
+  userCopy.bot.personalDataConsent.acceptButton,
+  userCopy.bot.personalDataConsent.declineButton,
+  userCopy.bot.ownershipConfirmation.acceptTransferButton,
+  userCopy.bot.ownershipConfirmation.transferButton,
+  userCopy.bot.ownershipConfirmation.cancelButton,
+  userCopy.bot.unlinkPrivacy.confirmButton,
+  userCopy.bot.unlinkPrivacy.cancelButton,
+]);
+
+async function preparePersonalDataConsentResponse(ctx: MyContext, text: string, telegramConfig: TelegramConfig) {
   const copy = userCopy.bot.personalDataConsent;
   if (text !== copy.acceptButton && text !== copy.declineButton) {
-    return false;
+    return;
   }
 
   const pending = ctx.session.pendingConsentAction;
   if (!pending) {
-    return false;
+    return;
   }
 
   if (text === copy.declineButton) {
-    ctx.session.pendingConsentAction = undefined;
-    ctx.session.action = undefined;
-    await ctx.reply(copy.declined, { reply_markup: mainMenuKeyboard(false) });
-    return true;
+    return async () => ctx.reply(copy.declined, await mainMenuReplyOptions(ctx));
   }
 
   const customer = await resolveCurrentCustomer(ctx);
   if (!customer) {
-    return true;
+    return;
   }
 
   await customerRepository.recordConsent(customer.id, 'telegram');
-  ctx.session.pendingConsentAction = undefined;
-  await ctx.reply(copy.accepted);
+  return () => resumeAfterConsent(ctx, pending, telegramConfig);
+}
+
+async function resumeAfterConsent(ctx: MyContext, pending: PendingConsentAction, telegramConfig: TelegramConfig) {
+  await ctx.reply(userCopy.bot.personalDataConsent.accepted);
 
   if (pending.action === 'createPersonalCard') {
     await createPersonalCardForCurrentCustomer(ctx);
-    return true;
+    return;
   }
 
   if (pending.action === 'linkCard') {
     if (pending.code) {
       await linkCardToCurrentCustomer(ctx, pending.code);
-      return true;
+    } else {
+      await promptLinkCardScan(ctx, telegramConfig);
     }
-
-    ctx.session.action = 'link';
-    const actor = await resolveBotActor(ctx);
-    await replyScanPrompt(
-      ctx,
-      telegramConfig,
-      userCopy.bot.prompts.linkScan,
-      { action: 'link' },
-      userCopy.bot.prompts.linkManualFallback,
-      Boolean(actor.operatorId),
-      { hasLinkedCard: false }
-    );
-    return true;
+    return;
   }
 
   await promptOwnershipConfirmation(ctx, { action: 'acceptTransfer', token: pending.token });
-  return true;
 }
 
-async function handleOwnershipConfirmationResponse(ctx: MyContext, text: string) {
+function prepareOwnershipConfirmationResponse(ctx: MyContext, text: string) {
   const copy = userCopy.bot.ownershipConfirmation;
   const pending = ctx.session.pendingOwnershipConfirmation;
   if (!pending) {
-    return false;
+    return;
   }
 
   const confirmButton = pending.action === 'acceptTransfer'
     ? copy.acceptTransferButton
     : copy.transferButton;
   if (text !== confirmButton && text !== copy.cancelButton) {
-    return false;
+    return;
   }
 
-  ctx.session.pendingOwnershipConfirmation = undefined;
   if (text === copy.cancelButton) {
-    const actor = await resolveBotActor(ctx);
-    await ctx.reply(copy.cancelled, { reply_markup: mainMenuKeyboard(Boolean(actor.operatorId)) });
-    return true;
+    return async () => ctx.reply(copy.cancelled, await mainMenuReplyOptions(ctx));
   }
 
   if (pending.action === 'acceptTransfer') {
-    await acceptTransferForCurrentCustomer(ctx, pending.token);
-    return true;
+    return () => acceptTransferForCurrentCustomer(ctx, pending.token);
   }
 
-  await startTransferForCurrentCustomer(ctx, pending.code);
-  return true;
+  return () => startTransferForCurrentCustomer(ctx, pending.code);
 }
 
-async function handleUnlinkConfirmationResponse(ctx: MyContext, text: string) {
+function prepareUnlinkConfirmationResponse(ctx: MyContext, text: string) {
   const copy = userCopy.bot.unlinkPrivacy;
   if (text !== copy.confirmButton && text !== copy.cancelButton) {
-    return false;
+    return;
   }
 
   const pending = ctx.session.pendingUnlinkConfirmation;
   if (!pending) {
-    return false;
+    return;
   }
 
-  ctx.session.pendingUnlinkConfirmation = undefined;
   if (text === copy.cancelButton) {
-    await ctx.reply(copy.cancelled, { reply_markup: mainMenuKeyboard(true) });
-    return true;
+    return async () => ctx.reply(copy.cancelled, await mainMenuReplyOptions(ctx));
   }
 
-  if (pending.code) {
-    await unlinkCardFromCurrentCustomer(ctx, pending.code);
-    return true;
+  const { code } = pending;
+  if (code) {
+    return () => unlinkCardFromCurrentCustomer(ctx, code);
   }
 
-  await unlinkCurrentCardFromCurrentCustomer(ctx);
-  return true;
+  return () => unlinkCurrentCardFromCurrentCustomer(ctx);
 }
 
 export function createTextMessageHandler(telegramConfig: TelegramConfig) {
   return async (ctx: MyContext) => {
     const code = ctx.message!.text!.trim();
     if (code.startsWith('/')) return;
-    if (await handleUnlinkConfirmationResponse(ctx, code)) return;
-    if (await handleOwnershipConfirmationResponse(ctx, code)) return;
-    if (await handlePersonalDataConsentResponse(ctx, code, telegramConfig)) return;
+    if (confirmationButtons.has(code)) {
+      const respond = prepareUnlinkConfirmationResponse(ctx, code)
+        ?? prepareOwnershipConfirmationResponse(ctx, code)
+        ?? await preparePersonalDataConsentResponse(ctx, code, telegramConfig);
+      if (respond) {
+        clearPendingCardFlow(ctx.session);
+        await respond();
+        return;
+      }
+
+      const session = ctx.session;
+      const awaitingReply = session.action || session.pendingConsentAction || session.pendingOwnershipConfirmation
+        || session.pendingUnlinkConfirmation || session.pendingCardOperation || session.pendingReceipt;
+      if (!awaitingReply) {
+        await startCommandHandler(ctx);
+      }
+      return;
+    }
     if (await handleMenuButton(ctx, code, telegramConfig)) return;
     if (await handlePendingMenuAction(ctx, code, telegramConfig)) return;
 

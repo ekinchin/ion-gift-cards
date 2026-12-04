@@ -99,7 +99,9 @@ export async function replyScanPrompt(
 ) {
   const keyboard = scanKeyboard(telegramConfig, params, isOperatorMenu, options);
   if (!keyboard) {
-    await ctx.reply(`${userCopy.bot.replies.scanNotConfiguredPrefix} ${fallback}`);
+    await ctx.reply(`${userCopy.bot.replies.scanNotConfiguredPrefix} ${fallback}`, {
+      reply_markup: mainMenuKeyboard(isOperatorMenu, options),
+    });
     return;
   }
 

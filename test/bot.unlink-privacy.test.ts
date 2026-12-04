@@ -6,6 +6,7 @@ import { cardOwnershipService, customerRepository, operatorRepository } from '..
 import { userCopy } from '../src/copy.ts';
 import type { Card } from '../src/types/index.ts';
 import { menuButtonLabels } from '../src/bot/menu.ts';
+import { mainMenuKeyboard } from '../src/bot/handlers/keyboards.ts';
 
 const telegramConfig = {
   mode: 'polling' as const,
@@ -72,9 +73,12 @@ test('/unlink asks for explicit privacy confirmation before unlinking', async ()
   }
 });
 
-test('cancelling unlink keeps pending data untouched by the use case', async () => {
+test('cancelling unlink keeps the card linked and returns to the customer menu', async ({ mock }) => {
   const ctx = makeContext(userCopy.bot.unlinkPrivacy.cancelButton);
   ctx.session.pendingUnlinkConfirmation = {};
+  mock.method(operatorRepository, 'findByTelegramUserIdHash', async () => null);
+  mock.method(customerRepository, 'findByTelegramUserIdHash', async () => ({ customer: { id: 'customer-1' }, identity: {} }));
+  mock.method(cardOwnershipService, 'listCards', async () => [makeCard()]);
   let unlinked = false;
   const restoreUnlink = patchMethod(cardOwnershipService, 'unlinkCurrentCard', async () => {
     unlinked = true;
@@ -87,6 +91,7 @@ test('cancelling unlink keeps pending data untouched by the use case', async () 
     assert.equal(unlinked, false);
     assert.equal(ctx.session.pendingUnlinkConfirmation, undefined);
     assert.match(ctx.replies[0]!.text, /Отвязка отменена/);
+    assert.deepEqual(ctx.replies[0]!.options, { reply_markup: mainMenuKeyboard(false, { hasLinkedCard: true }) });
   } finally {
     restoreUnlink();
   }
