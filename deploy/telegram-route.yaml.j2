@@ -1,0 +1,5 @@
+# Optional deployment-specific route. TLS still verifies api.telegram.org.
+services:
+  bot:
+    extra_hosts:
+      - "api.telegram.org:{{ telegram_api_ipv4 }}"

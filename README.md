@@ -208,9 +208,9 @@ npm audit --omit=dev
 
 ## Production deployment
 
-Принята схема: одна VM Serverspace с приложением и PostgreSQL 16 под Docker Compose; два независимых репозитория pgBackRest — **Cloud.ru S3 Standard Multi-AZ** и **второй провайдер S3 (выбирается)**. Физические копии и WAL отправляются в каждый репозиторий. Приватный GHCR и GitHub Actions сохраняются; начальная подготовка VM описана Ansible. Первый запуск — новая БД, без домена, один polling-бот.
+Принята схема: одна VM Serverspace с приложением и PostgreSQL 16 под Docker Compose; два независимых репозитория pgBackRest — **Cloud.ru S3 Standard Multi-AZ** и **Yandex Object Storage**. Физические копии и WAL отправляются в каждый репозиторий. Приватный GHCR и GitHub Actions сохраняются; начальная подготовка VM описана Ansible. Первый запуск — новая БД, без домена, один polling-бот.
 
-VM Serverspace создана: 1 vCPU / 2 ГБ / 30 ГБ SSD, Ubuntu 24.04.4. Настройка окружения и запуск приложения ещё не выполнены; второй S3 не создан. В текущем кабинете Serverspace S3 отсутствует, выбор второго провайдера согласовывается. Для текущих инструкций, статуса, секретов, восстановления и сметы см. [схему production](docs/production-deployment-ru.md) и [инструкцию деплоя](deploy/README.md). Исторический деплой Yandex Cloud выведен из эксплуатации; его описание находится в [архиве](docs/deployment-yandex-cloud.md).
+VM Serverspace создана: 1 vCPU / 2 ГБ / 30 ГБ SSD, Ubuntu 24.04.4. Docker/Compose и SSH подготовлены; приватный бакет Yandex Cloud для repo2 создан, ограниченный ключ создан и проверен. Приложение ещё не запущено. SpaceWeb исключён из схемы; S3 Serverspace не используется. Для текущих инструкций, статуса, секретов, восстановления и сметы см. [схему production](docs/production-deployment-ru.md) и [инструкцию деплоя](deploy/README.md). Исторический деплой Yandex Cloud выведен из эксплуатации; его описание находится в [архиве](docs/deployment-yandex-cloud.md).
 
 ## Добавление оператора
 

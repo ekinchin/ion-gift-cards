@@ -16,7 +16,11 @@ umask 077
 next=$(mktemp "$config/images.next.XXXXXX")
 trap 'rm -f "$next"' EXIT
 printf 'APP_IMAGE=%s\nPOSTGRES_IMAGE=%s\n' "$app_image" "$pg_image" > "$next"
-compose() { docker compose --env-file "$next" -f deploy/compose.yaml "$@"; }
+compose_files=(-f deploy/compose.yaml)
+if [[ -f "$config/telegram-route.yaml" ]]; then
+  compose_files+=(-f "$config/telegram-route.yaml")
+fi
+compose() { docker compose --env-file "$next" "${compose_files[@]}" "$@"; }
 compose config --quiet
 compose pull postgres api bot migrate
 if [[ "$mode" == update ]]; then
